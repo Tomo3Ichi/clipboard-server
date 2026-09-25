@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>clipboard server</title>
+<style>
+  :root{
+    box-sizing:border-box;
+    padding-top:env(safe-area-inset-top,0px);
+    padding-bottom:env(safe-area-inset-bottom,0px);
+    --win-bg:#ece9d8; --win-border:#0a246a; --field:#ffffff; --text:#000000;
+  }
+  html{scroll-padding-top:env(safe-area-inset-top,0px);}
+  *{font-family:Tahoma,"MS Sans Serif",Verdana,sans-serif;}
+  body{
+    margin:0; background:#7f9db9; min-height:100%;
+    display:flex; justify-content:center; align-items:flex-start;
+    padding:24px 12px; color:var(--text);
+  }
+  .window{
+    width:100%; max-width:420px; background:var(--win-bg);
+    border:2px solid var(--win-border); border-radius:6px 6px 0 0;
+    box-shadow:2px 2px 6px rgba(0,0,0,.4);
+  }
+  .titlebar{
+    background:linear-gradient(180deg,#3a6ea5,#0a246a);
+    color:#fff; font-size:13px; font-weight:bold;
+    padding:4px 8px; display:flex; justify-content:space-between; align-items:center;
+    border-radius:4px 4px 0 0;
+  }
+  .titlebar .dot{
+    width:16px; height:15px; background:#ece9d8; border:1px solid #444;
+    color:#000; font-size:11px; display:flex; align-items:center; justify-content:center;
+    border-radius:2px;
+  }
+  .content{padding:10px;}
+  .row{
+    display:flex; align-items:center; gap:4px; margin-bottom:6px;
+  }
+  .num{
+    width:16px; font-size:12px; text-align:center; flex:0 0 auto;
+  }
+  input[type=text]{
+    flex:1; min-width:0; padding:3px 4px; font-size:12px;
+    border:1px solid #7f9db9; border-top-color:#4a6d8c;
+    background:var(--field); color:var(--text);
+  }
+  button{
+    flex:0 0 auto; font-size:12px; padding:3px 10px; cursor:pointer;
+    background:#ece9d8; color:#000;
+    border:1px solid #003c74;
+    border-radius:3px;
+    box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #a0a0a0;
+  }
+  button:active{
+    box-shadow: inset -1px -1px 0 #fff, inset 1px 1px 0 #a0a0a0;
+  }
+  .status{
+    text-align:center; font-size:12px; height:16px; margin:4px 0 2px;
+  }
+  .info{
+    text-align:center; font-size:11px; color:#333; border-top:1px solid #b8b8b8;
+    padding-top:6px; margin-top:4px;
+  }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="titlebar">
+    <span>clipboard server</span>
+    <span class="dot">×</span>
+  </div>
+  <div class="content">
+    <div id="rows"></div>
+    <div class="status" id="status"></div>
+    <div class="info">shift+f1: copy mode / shift+f2: paste mode<br>（このページではAlt+C / Alt+Vで代用）</div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = "clipboard_slots_v1";
+const rowsEl = document.getElementById("rows");
+const statusEl = document.getElementById("status");
+
+function loadData(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw) return JSON.parse(raw);
+  }catch(e){}
+  return {};
+}
+function saveData(data){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }catch(e){}
+}
+const data = loadData();
+
+function showStatus(msg){
+  statusEl.textContent = msg;
+  clearTimeout(showStatus._t);
+  showStatus._t = setTimeout(()=> statusEl.textContent = "", 1500);
+}
+
+for(let i=0;i<5;i++){
+  const row = document.createElement("div");
+  row.className = "row";
+
+  const num = document.createElement("div");
+  num.className = "num";
+  num.textContent = i+1;
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.value = data[i] || "";
+  input.addEventListener("input", ()=>{
+    data[i] = input.value;
+    saveData(data);
+  });
+
+  const copyBtn = document.createElement("button");
+  copyBtn.textContent = "copy";
+  copyBtn.onclick = async ()=>{
+    try{
+      await navigator.clipboard.writeText(input.value);
+      showStatus("Copied!");
+    }catch(e){
+      showStatus("コピーに失敗しました");
+    }
+  };
+
+  const pasteBtn = document.createElement("button");
+  pasteBtn.textContent = "paste";
+  pasteBtn.onclick = async ()=>{
+    try{
+      const text = await navigator.clipboard.readText();
+      input.value = text;
+      data[i] = text;
+      saveData(data);
+      showStatus("Pasted!");
+    }catch(e){
+      showStatus("貼り付けに失敗しました（許可が必要な場合があります）");
+    }
+  };
+
+  row.appendChild(num);
+  row.appendChild(input);
+  row.appendChild(copyBtn);
+  row.appendChild(pasteBtn);
+  rowsEl.appendChild(row);
+}
+
+document.addEventListener("keydown", (e)=>{
+  const idx = [...rowsEl.querySelectorAll("input")].indexOf(document.activeElement);
+  if(idx === -1) return;
+  if(e.altKey && e.key.toLowerCase() === "c"){
+    e.preventDefault();
+    rowsEl.querySelectorAll("button")[idx*2].click();
+  }
+  if(e.altKey && e.key.toLowerCase() === "v"){
+    e.preventDefault();
+    rowsEl.querySelectorAll("button")[idx*2+1].click();
+  }
+});
+</script>
+</body>
+</html>
